@@ -1,0 +1,822 @@
+{% extends "base.html" %}
+{% block title %}Administración — Gobierno de Poza Rica{% endblock %}
+
+{% block content %}
+<!-- Cabecera Institucional Sencilla (solo 3 botones) -->
+<header class="poza-header text-white shadow-md no-print">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3.5">
+      <img
+        src="/static/img/logo_poza_rica.png"
+        alt="Gobierno de Poza Rica — H. Ayuntamiento 2026-2029"
+        class="h-10 sm:h-12 w-auto object-contain select-none"
+      />
+      <div class="hidden sm:block h-8 w-px bg-white/25"></div>
+      <div class="hidden sm:block">
+        <p class="text-[11px] uppercase tracking-wider text-gold-200 font-semibold">Administración</p>
+        <h1 class="text-sm sm:text-base font-bold text-white leading-tight">Control de Servicio Social y Prácticas</h1>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+      <a href="/api/admin/reportes/excel" class="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 font-bold shadow-sm transition">
+        Descargar Excel Completo
+      </a>
+      <a href="/" class="px-4 py-2 rounded-full bg-gold-500 hover:bg-gold-400 text-white font-bold shadow-sm transition">
+        Ir al Checador
+      </a>
+
+      <!-- Menú de opciones secundarias para no saturar la cabecera -->
+      <div class="simple-dropdown">
+        <button id="btnAdminOptions" type="button" class="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 font-semibold transition">
+          Opciones ▾
+        </button>
+        <div id="adminOptionsMenu" class="simple-dropdown-panel hidden text-slate-800 p-2">
+          <button id="btnOpenImportExcelHeader" type="button" class="simple-menu-item">
+            Subir lista desde Excel
+          </button>
+          <a href="/api/admin/prestadores/plantilla-excel" class="simple-menu-item">
+            Descargar plantilla Excel
+          </a>
+          <a href="/api/admin/backup/db" class="simple-menu-item">
+            Guardar copia de seguridad
+          </a>
+          {% if admin_auth_enabled %}
+          <div class="simple-menu-divider"></div>
+          <button id="btnOpenPasswordModal" type="button" class="simple-menu-item">
+            Cambiar contraseña
+          </button>
+          <button id="btnLogout" type="button" class="simple-menu-item simple-menu-danger">
+            Cerrar sesión
+          </button>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- Navegación clara con 4 pestañas sencillas -->
+<nav class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-20 shadow-sm no-print">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-2">
+    <button data-tab="dashboard" class="tab-btn tab-btn-active px-5 py-2 rounded-full text-sm font-bold transition">Inicio</button>
+    <button data-tab="padron" class="tab-btn tab-btn-inactive px-5 py-2 rounded-full text-sm font-semibold transition">Alumnos</button>
+    <button data-tab="alta" class="tab-btn tab-btn-inactive px-5 py-2 rounded-full text-sm font-semibold transition">+ Nuevo Alumno</button>
+    <button data-tab="bitacora" class="tab-btn tab-btn-inactive px-5 py-2 rounded-full text-sm font-semibold transition">Asistencias</button>
+  </div>
+</nav>
+
+<!-- Datalist compartido de áreas del Ayuntamiento -->
+<datalist id="adminAreasDatalist"></datalist>
+
+<!-- Notificación global -->
+<div id="adminToast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-xl no-print"></div>
+
+<!-- Menú flotante reutilizable para acciones de cada alumno (evita cortes en tablas) -->
+<div id="rowActionMenu" class="floating-row-menu hidden no-print"></div>
+
+<main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 no-print">
+  <!-- ==================== TAB 1: INICIO ==================== -->
+  <section id="tab-dashboard" class="tab-panel space-y-6">
+    <!-- Alerta solo si hay salidas sin cerrar -->
+    <div id="pendingExitsAlert" class="hidden rounded-2xl bg-gold-50 border border-gold-400 px-5 py-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+      <div>
+        <p class="text-sm font-bold text-gold-800">
+          Aviso: Hay <span id="pendingExitsCount">0</span> asistencia(s) de días anteriores sin hora de salida
+        </p>
+        <p class="text-xs text-gold-700 mt-0.5">
+          Presiona el botón para completar su salida y que sus horas cuenten en el Excel.
+        </p>
+      </div>
+      <button id="btnGoPendingExits" type="button" class="px-4 py-2 rounded-full bg-brand-700 hover:bg-brand-600 text-white text-xs font-bold shadow-sm">
+        Corregir ahora
+      </button>
+    </div>
+
+    <!-- Buscador grande y directo para sacar el Excel de un alumno -->
+    <div class="poza-card rounded-2xl p-5 space-y-3.5">
+      <div>
+        <h2 class="text-base sm:text-lg font-bold text-brand-800">Buscar alumno y descargar sus horas</h2>
+        <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Escribe el nombre o elige un área para descargar su Excel o imprimir su constancia.</p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+        <input id="quickSearchName" type="text" placeholder="Escribe el nombre del alumno..."
+               class="sm:col-span-6 px-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-brand-700 focus:outline-none" />
+        <select id="quickSearchArea" class="sm:col-span-4 px-3.5 py-3 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-brand-700 focus:outline-none">
+          <option value="">Todas las áreas</option>
+        </select>
+        <button id="btnQuickSearchGo" type="button" class="sm:col-span-2 px-4 py-3 rounded-xl bg-brand-700 hover:bg-brand-600 text-white text-sm font-bold shadow-sm transition">
+          Buscar
+        </button>
+      </div>
+
+      <div id="quickSearchResults" class="hidden divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-slate-50/50"></div>
+    </div>
+
+    <!-- 3 números claros de resumen -->
+    <div class="simple-kpi-grid">
+      <div class="poza-card rounded-2xl p-5 border-l-4 border-l-brand-700">
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Alumnos Activos</p>
+        <p id="kpiActivos" class="text-3xl font-extrabold text-brand-800 mt-1">--</p>
+        <p id="kpiDesgloseOcupacion" class="text-xs text-slate-500 mt-1">Servicio Social: -- • Prácticas: --</p>
+      </div>
+      <div class="poza-card rounded-2xl p-5 border-l-4 border-l-emerald-600">
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Vinieron Hoy</p>
+        <p id="kpiPresentes" class="text-3xl font-extrabold text-emerald-700 mt-1">--</p>
+        <p id="kpiEnTurno" class="text-xs text-emerald-700 font-medium mt-1">En turno ahora: --</p>
+      </div>
+      <div class="poza-card rounded-2xl p-5 border-l-4 border-l-gold-500">
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Terminaron sus Horas</p>
+        <p id="kpiMetas" class="text-3xl font-extrabold text-brand-700 mt-1">--</p>
+        <p id="kpiHorasGlobales" class="text-xs text-slate-500 mt-1">Total acumulado: --</p>
+      </div>
+    </div>
+
+    <!-- Asistencias de Hoy (tabla limpia de 5 columnas) -->
+    <div class="poza-card rounded-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+        <h2 class="font-bold text-brand-800 text-base">Quién vino hoy</h2>
+        <button id="btnRefreshDashboard" type="button" class="px-3.5 py-1.5 rounded-full btn-outlined-guinda text-xs font-bold transition">
+          Actualizar
+        </button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-[#FAF7F5] text-xs uppercase text-brand-800 border-b border-slate-200">
+            <tr>
+              <th class="px-4 py-3">Alumno y Área</th>
+              <th class="px-4 py-3">Entrada</th>
+              <th class="px-4 py-3">Salida</th>
+              <th class="px-4 py-3">Horas hoy</th>
+              <th class="px-4 py-3 text-right">Reporte</th>
+            </tr>
+          </thead>
+          <tbody id="dashboardTodayBody" class="divide-y divide-slate-100">
+            <tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">Cargando...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 2: ALUMNOS ==================== -->
+  <section id="tab-padron" class="tab-panel hidden space-y-4">
+    <div class="poza-card rounded-2xl p-4 sm:p-5 space-y-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
+        <input id="searchPrestador" type="text" placeholder="Buscar alumno por nombre..."
+               class="lg:col-span-6 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-brand-700 focus:outline-none" />
+        <select id="filterPrestadorArea" class="lg:col-span-3 px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+          <option value="">Todas las áreas</option>
+        </select>
+        <div class="lg:col-span-3 flex flex-wrap gap-2 justify-end">
+          <button id="btnFilterPrestadores" type="button" class="px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-600 text-white text-sm font-bold shadow-sm">
+            Buscar
+          </button>
+          <button id="btnExportPadronExcel" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow-sm">
+            Descargar Excel
+          </button>
+        </div>
+      </div>
+
+      <!-- Filtros adicionales y carga desde Excel guardados en un desplegable limpio -->
+      <details class="simple-details pt-2 border-t border-slate-100 text-xs">
+        <summary class="cursor-pointer font-semibold text-slate-600 hover:text-brand-700 select-none inline-flex items-center gap-1.5">
+          <span>▾ Más filtros y opciones de lista</span>
+        </summary>
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-3 pt-2">
+          <div class="flex flex-wrap items-center gap-4 text-slate-700">
+            <select id="filterPrestadorOcupacion" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+              <option value="">Servicio Social y Prácticas</option>
+              <option value="Servicio Social">Solo Servicio Social</option>
+              <option value="Prácticas">Solo Prácticas</option>
+            </select>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+              <input id="filterSoloActivos" type="checkbox" class="rounded accent-brand-700" />
+              <span>Solo activos</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-gold-800">
+              <input id="filterSoloPendientesBio" type="checkbox" class="rounded accent-brand-700" />
+              <span>Solo sin foto de rostro</span>
+            </label>
+          </div>
+          <button id="btnOpenImportExcel" type="button" class="px-3.5 py-1.5 rounded-xl btn-outlined-guinda text-xs font-bold">
+            Subir lista desde Excel
+          </button>
+        </div>
+      </details>
+    </div>
+
+    <!-- Tabla limpia de Alumnos: solo 4 columnas y 2 botones por fila -->
+    <div class="poza-card rounded-2xl overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-[#FAF7F5] text-xs uppercase text-brand-800 border-b border-slate-200">
+            <tr>
+              <th class="px-4 py-3">Alumno y Área</th>
+              <th class="px-4 py-3">Foto de Rostro</th>
+              <th class="px-4 py-3 min-w-[190px]">Horas Cumplidas</th>
+              <th class="px-4 py-3 text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="padronBody" class="divide-y divide-slate-100">
+            <tr><td colspan="4" class="px-4 py-6 text-center text-slate-400">Cargando alumnos...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: + NUEVO ALUMNO ==================== -->
+  <section id="tab-alta" class="tab-panel hidden space-y-5">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Paso 1: 4 datos esenciales -->
+      <div class="lg:col-span-6 poza-card rounded-2xl p-6">
+        <h2 class="text-lg font-bold text-brand-800">Paso 1: Datos del Alumno</h2>
+        <p class="text-xs text-slate-500 mt-0.5 mb-5">
+          Llena estos 4 datos básicos. Luego toma su foto de rostro a la derecha y guarda.
+        </p>
+
+        <form id="createPrestadorForm" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="fNombre" class="block text-xs font-bold uppercase text-slate-600 mb-1">Nombre(s) *</label>
+              <input id="fNombre" type="text" required placeholder="Ej. María Fernanda"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-700 focus:outline-none" />
+            </div>
+            <div>
+              <label for="fApellidos" class="block text-xs font-bold uppercase text-slate-600 mb-1">Apellidos *</label>
+              <input id="fApellidos" type="text" required placeholder="Ej. López Hernández"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-700 focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="fOcupacion" class="block text-xs font-bold uppercase text-slate-600 mb-1">Tipo *</label>
+              <select id="fOcupacion" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-brand-700 focus:outline-none">
+                <option value="Servicio Social">Servicio Social ({{ default_horas_meta }} h)</option>
+                <option value="Prácticas">Prácticas ({{ default_horas_meta_practicas }} h)</option>
+              </select>
+            </div>
+            <div>
+              <label for="fArea" class="block text-xs font-bold uppercase text-slate-600 mb-1">Área donde trabaja *</label>
+              <input id="fArea" type="text" required list="adminAreasDatalist" placeholder="Ej. Tesorería, Obras Públicas..."
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-700 focus:outline-none" />
+            </div>
+          </div>
+
+          <!-- Campos opcionales ocultos para no saturar -->
+          <details class="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 text-xs">
+            <summary class="cursor-pointer font-bold text-slate-700 select-none">
+              + Más datos (escuela, horas previas o matrícula — opcional)
+            </summary>
+            <div class="mt-3 space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="fHorasMeta" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Total de horas a cumplir</label>
+                  <input id="fHorasMeta" type="number" min="1" max="5000" required value="{{ default_horas_meta }}"
+                         class="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm focus:ring-2 focus:ring-brand-700 focus:outline-none" />
+                </div>
+                <div>
+                  <label for="fHorasPrevias" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Horas que ya traía</label>
+                  <input id="fHorasPrevias" type="number" min="0" max="5000" step="any" value="0" placeholder="0"
+                         class="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm focus:ring-2 focus:ring-brand-700 focus:outline-none" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="fInstitucion" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Escuela / Universidad</label>
+                  <input id="fInstitucion" type="text" placeholder="Ej. Universidad Veracruzana"
+                         class="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm focus:ring-2 focus:ring-brand-700 focus:outline-none" />
+                </div>
+                <div>
+                  <label for="fMatricula" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Matrícula / Folio</label>
+                  <input id="fMatricula" type="text" placeholder="Se crea sola si queda vacía"
+                         class="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm uppercase focus:ring-2 focus:ring-brand-700 focus:outline-none" />
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div class="p-3.5 rounded-xl bg-[#FAF7F5] border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-slate-700">Foto de rostro:</span>
+              <span id="enrollBadge" class="px-2.5 py-0.5 rounded-full bg-gold-100 text-gold-800 font-bold">0 / 3 fotos</span>
+            </div>
+            <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+              <input id="fPermitirSinRostro" type="checkbox" class="rounded accent-brand-700" />
+              <span>Guardar sin foto por ahora (se puede tomar después)</span>
+            </label>
+          </div>
+
+          <div id="createFormError" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></div>
+
+          <div class="flex justify-end gap-2 pt-2">
+            <button id="btnResetCreateForm" type="button" class="px-4 py-2.5 rounded-xl btn-outlined-guinda text-sm font-semibold">
+              Limpiar
+            </button>
+            <button id="btnSavePrestador" type="submit" class="px-6 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-600 text-white text-sm font-bold shadow-sm">
+              Guardar Alumno
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Paso 2: Tomar 3 fotos del rostro -->
+      <div class="lg:col-span-6 poza-card rounded-2xl p-6 flex flex-col">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-lg font-bold text-brand-800">Paso 2: Foto de Rostro</h3>
+            <p class="text-xs text-slate-500">Toma 3 fotos rápidas para que la cámara lo reconozca al entrar.</p>
+          </div>
+          <button id="btnToggleEnrollCam" type="button" class="px-4 py-2 rounded-full bg-brand-700 hover:bg-brand-600 text-white text-xs font-bold shadow-sm">
+            Encender Cámara
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5 mb-3">
+          <div id="sampleStep1" class="rounded-xl border border-slate-200 bg-[#FAF7F5] p-2.5 text-center">
+            <p class="text-xs font-bold text-slate-700">Foto 1</p>
+            <p class="text-[11px] text-slate-400">De frente</p>
+          </div>
+          <div id="sampleStep2" class="rounded-xl border border-slate-200 bg-[#FAF7F5] p-2.5 text-center">
+            <p class="text-xs font-bold text-slate-700">Foto 2</p>
+            <p class="text-[11px] text-slate-400">Un poco a la izq.</p>
+          </div>
+          <div id="sampleStep3" class="rounded-xl border border-slate-200 bg-[#FAF7F5] p-2.5 text-center">
+            <p class="text-xs font-bold text-slate-700">Foto 3</p>
+            <p class="text-[11px] text-slate-400">Un poco a la der.</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 mb-2">
+          <button id="btnCaptureSample" type="button" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-bold shadow-sm transition">
+            Encender Cámara para Tomar Fotos
+          </button>
+          <button id="btnResetSamples" type="button" class="px-4 py-3 rounded-xl btn-outlined-guinda text-sm font-semibold">
+            Reiniciar
+          </button>
+        </div>
+
+        <p id="enrollStatusText" class="text-xs text-slate-600 mb-3 min-h-[1.25rem]"></p>
+
+        <div class="relative aspect-[4/3] bg-slate-950 rounded-2xl overflow-hidden border border-slate-300">
+          <video id="enrollVideo" autoplay playsinline muted class="w-full h-full object-cover video-mirrored hidden"></video>
+          <img id="enrollMjpeg" alt="Cámara" class="w-full h-full object-cover hidden" />
+          <canvas id="enrollCanvas" class="hidden"></canvas>
+          <div id="enrollPlaceholder" role="button" tabindex="0" class="absolute inset-0 flex flex-col items-center justify-center text-slate-500 text-sm p-4 text-center bg-[#FAF7F5] cursor-pointer">
+            <img src="/static/img/flor_poza_rica.png" alt="" class="w-12 h-12 mb-2.5 opacity-80" />
+            <span>Presiona <strong class="text-brand-800">Encender Cámara</strong> para comenzar a tomar las 3 fotos.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 4: ASISTENCIAS ==================== -->
+  <section id="tab-bitacora" class="tab-panel hidden space-y-4">
+    <div class="poza-card rounded-2xl p-4 sm:p-5 space-y-3">
+      <!-- Controles esenciales visibles -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5 flex-1">
+          <input id="bMatricula" type="text" placeholder="Buscar por nombre del alumno..."
+                 class="flex-1 min-w-[190px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-brand-700 focus:outline-none" />
+          <label class="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-700 px-3 py-2 rounded-xl bg-[#FAF7F5] border border-slate-200 cursor-pointer">
+            <input id="bSoloAbiertas" type="checkbox" class="rounded accent-brand-700" />
+            <span>Solo sin salida</span>
+          </label>
+          <button id="btnFilterBitacora" type="button" class="px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-600 text-white text-sm font-bold shadow-sm">
+            Buscar
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnOpenManualAsistencia" type="button" class="px-3.5 py-2.5 rounded-xl btn-outlined-gold text-sm font-bold">
+            + Agregar asistencia
+          </button>
+          <button id="btnExportExcel" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow-sm">
+            Descargar Excel
+          </button>
+        </div>
+      </div>
+
+      <!-- Filtros avanzados (fecha, área, tipo) guardados en desplegable -->
+      <details class="simple-details pt-2 border-t border-slate-100 text-xs">
+        <summary class="cursor-pointer font-semibold text-slate-600 hover:text-brand-700 select-none inline-flex items-center gap-1.5">
+          <span>▾ Filtrar por fecha, área o tipo</span>
+        </summary>
+        <div class="mt-3 simple-filters-grid">
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Desde</label>
+            <input id="bFechaInicio" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Hasta</label>
+            <input id="bFechaFin" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Área</label>
+            <select id="bArea" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="">Todas las áreas</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Tipo</label>
+            <select id="bOcupacion" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="">Todos</option>
+              <option value="Servicio Social">Servicio Social</option>
+              <option value="Prácticas">Prácticas</option>
+            </select>
+          </div>
+          <div>
+            <button id="btnClearBitacora" type="button" class="w-full px-3.5 py-2 rounded-xl btn-outlined-guinda text-sm font-semibold">
+              Limpiar filtros
+            </button>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <!-- Tabla limpia de Asistencias: 5 columnas claras -->
+    <div class="poza-card rounded-2xl overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-[#FAF7F5] text-xs uppercase text-brand-800 border-b border-slate-200">
+            <tr>
+              <th class="px-4 py-3">Fecha</th>
+              <th class="px-4 py-3">Alumno y Área</th>
+              <th class="px-4 py-3">Entrada / Salida</th>
+              <th class="px-4 py-3">Horas</th>
+              <th class="px-4 py-3 text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="bitacoraBody" class="divide-y divide-slate-100">
+            <tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">Cargando asistencias...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="bitacoraLoadMoreWrap" class="hidden p-3 text-center border-t border-slate-100 bg-[#FAF7F5]">
+        <button id="btnLoadMoreBitacora" type="button" class="px-4 py-1.5 rounded-full btn-outlined-guinda text-xs font-bold">
+          Ver más registros
+        </button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Modal: Subir Lista desde Excel (.xlsx) -->
+<div id="importExcelModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-brand-900/65 backdrop-blur-sm p-4 no-print">
+  <div class="bg-white rounded-2xl w-full max-w-xl shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] flex flex-col">
+    <div class="poza-header px-5 py-4 text-white flex items-center justify-between gap-3">
+      <div>
+        <h3 class="text-base font-bold">Subir Lista de Alumnos desde Excel</h3>
+        <p class="text-xs text-white/80 mt-0.5">Carga varios alumnos a la vez con sus horas previas.</p>
+      </div>
+      <button id="btnCloseImportModal" type="button" class="text-white/80 hover:text-white text-2xl leading-none">&times;</button>
+    </div>
+
+    <form id="importExcelForm" class="p-6 space-y-4 overflow-y-auto">
+      <div class="rounded-xl bg-[#FAF7F5] border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="text-slate-600">Paso 1: Descarga el formato de ejemplo para llenarlo.</span>
+        <a href="/api/admin/prestadores/plantilla-excel" class="font-bold text-brand-700 hover:underline">
+          Descargar Plantilla (.xlsx)
+        </a>
+      </div>
+
+      <div>
+        <label for="importExcelFile" class="block text-xs font-bold uppercase text-slate-600 mb-1.5">Paso 2: Elige tu archivo Excel (.xlsx) *</label>
+        <input id="importExcelFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required
+               class="w-full px-3.5 py-3 rounded-xl border-2 border-dashed border-brand-700/30 bg-[#FAF7F5] text-sm text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-brand-700 file:text-white hover:file:bg-brand-600 cursor-pointer" />
+      </div>
+
+      <div id="importErrorBox" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5"></div>
+
+      <div id="importResultBox" class="hidden space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <p id="importResultTitle" class="text-sm font-bold text-brand-800"></p>
+        <div class="grid grid-cols-3 gap-2.5 text-center">
+          <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+            <p class="text-[11px] font-bold uppercase text-emerald-700">Nuevos</p>
+            <p id="importCountCreados" class="text-2xl font-extrabold text-emerald-700">0</p>
+          </div>
+          <div class="p-2.5 rounded-xl bg-brand-50 border border-brand-200">
+            <p class="text-[11px] font-bold uppercase text-brand-700">Actualizados</p>
+            <p id="importCountActualizados" class="text-2xl font-extrabold text-brand-800">0</p>
+          </div>
+          <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200">
+            <p class="text-[11px] font-bold uppercase text-rose-700">Con error</p>
+            <p id="importCountErrores" class="text-2xl font-extrabold text-rose-700">0</p>
+          </div>
+        </div>
+        <div id="importErrorsListWrap" class="hidden">
+          <p class="text-xs font-bold text-rose-700 mb-1">Filas para revisar:</p>
+          <ul id="importErrorsList" class="text-xs text-rose-800 bg-white border border-rose-200 rounded-lg p-2.5 space-y-1 max-h-36 overflow-y-auto"></ul>
+        </div>
+        <div id="importGoPendingWrap" class="hidden pt-1">
+          <button id="btnGoPendingBiometry" type="button" class="w-full py-2.5 rounded-xl btn-outlined-gold text-xs font-bold">
+            Ver alumnos pendientes de foto de rostro
+          </button>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btnCancelImport" type="button" class="px-4 py-2 rounded-xl btn-outlined-guinda text-sm font-semibold">Cerrar</button>
+        <button id="btnSubmitImport" type="submit" class="px-5 py-2 rounded-xl bg-brand-700 hover:bg-brand-600 text-white text-sm font-bold shadow-sm">
+          Subir lista
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Tomar Foto de Rostro (3 tomas) -->
+<div id="quickFaceModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-brand-900/65 backdrop-blur-sm p-4 no-print">
+  <div class="bg-white rounded-2xl w-full max-w-lg shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] flex flex-col">
+    <div class="poza-header px-5 py-4 text-white flex items-center justify-between gap-3">
+      <div>
+        <p class="text-[11px] uppercase tracking-wider text-gold-200 font-semibold">Foto de Rostro</p>
+        <h3 id="qfPrestadorName" class="text-base font-bold text-white">Tomar Foto</h3>
+        <p id="qfPrestadorMeta" class="text-xs text-white/80 mt-0.5"></p>
+      </div>
+      <button id="btnCloseQuickFace" type="button" class="text-white/80 hover:text-white text-2xl leading-none">&times;</button>
+    </div>
+
+    <div class="p-5 space-y-3 overflow-y-auto">
+      <input type="hidden" id="qfPrestadorId" />
+
+      <div class="grid grid-cols-3 gap-2">
+        <div id="qfStep1" class="rounded-xl border border-slate-200 bg-[#FAF7F5] p-2 text-center">
+          <p class="text-[11px] font-bold text-slate-700">Foto 1</p>
+          <p class="text-[10px] text-slate-400">De frente</p>
+        </div>
+        <div id="qfStep2" class="rounded-xl border border-slate-200 bg-[#FAF7F5] p-2 text-center">
+          <p class="text-[11px] font-bold text-slate-700">Foto 2</p>
+          <p class="text-[10px] text-slate-400">Leve izq.</p>
+        </div>
+        <div id="qfStep3" class="rounded-xl border border-slate-200 bg-[#FAF7F5] p-2 text-center">
+          <p class="text-[11px] font-bold text-slate-700">Foto 3</p>
+          <p class="text-[10px] text-slate-400">Leve der.</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnQfCapture" type="button" disabled class="flex-1 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-600 disabled:opacity-40 text-white text-sm font-bold shadow-sm transition">
+          Tomar Foto (0/3)
+        </button>
+        <button id="btnQfReset" type="button" class="px-3.5 py-2.5 rounded-xl btn-outlined-guinda text-sm font-semibold">
+          Reiniciar
+        </button>
+      </div>
+
+      <p id="qfStatusText" class="text-xs text-center text-slate-600 min-h-[1.2rem]"></p>
+      <div id="qfErrorBox" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></div>
+
+      <div class="relative aspect-[4/3] bg-slate-950 rounded-2xl overflow-hidden border-2 border-brand-700/20">
+        <video id="qfVideo" autoplay playsinline muted class="w-full h-full object-cover video-mirrored hidden"></video>
+        <img id="qfMjpeg" alt="Cámara" class="w-full h-full object-cover hidden" />
+        <canvas id="qfCanvas" class="hidden"></canvas>
+        <div id="qfCamPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-600 bg-[#FAF7F5] text-sm p-4 text-center">
+          <img src="/static/img/flor_poza_rica.png" alt="" class="w-10 h-10 mb-2 opacity-80" />
+          <span id="qfPlaceholderText">Encendiendo cámara...</span>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <button id="btnCancelQuickFace" type="button" class="px-4 py-2 rounded-xl btn-outlined-guinda text-sm font-semibold">Cancelar</button>
+        <button id="btnSaveQuickFace" type="button" disabled class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-sm font-bold shadow-sm">
+          Guardar Foto
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Hoja de Horas Imprimible / PDF Oficial -->
+<div id="printSheetModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-brand-900/65 backdrop-blur-sm p-4">
+  <div id="printSheetCard" class="bg-white rounded-2xl w-full max-w-3xl shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+    <div class="poza-header px-6 py-4 text-white flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <img src="/static/img/logo_poza_rica.png" alt="Gobierno de Poza Rica" class="h-10 object-contain" />
+        <div>
+          <p class="text-[11px] uppercase tracking-wider text-gold-200 font-semibold">Constancia de Horas</p>
+          <h3 id="printSheetTitle" class="text-base font-bold text-white">Reporte Individual</h3>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 no-print">
+        <button id="btnDoPrintSheet" type="button" class="px-3.5 py-1.5 rounded-full bg-gold-500 hover:bg-gold-400 text-white text-xs font-bold">
+          Imprimir / PDF
+        </button>
+        <button id="btnClosePrintSheet" type="button" class="text-white/80 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+    </div>
+
+    <div id="printSheetBody" class="p-6 space-y-5 text-sm text-slate-800">
+      <p class="text-center text-slate-400 py-8">Cargando detalle...</p>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Agregar Asistencia Manual -->
+<div id="manualAsistenciaModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-brand-900/60 backdrop-blur-sm p-4 no-print">
+  <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden">
+    <div class="poza-header px-5 py-3.5 text-white flex items-center justify-between">
+      <h3 class="text-base font-bold">Agregar Asistencia</h3>
+      <button id="btnCloseManualModal" type="button" class="text-white/80 hover:text-white text-xl">&times;</button>
+    </div>
+    <form id="manualAsistenciaForm" class="p-6 space-y-4">
+      <p class="text-xs text-slate-500">Registra una asistencia de lunes a viernes si ese día no funcionó el equipo.</p>
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Alumno *</label>
+        <select id="mPrestadorId" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"></select>
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Fecha y Hora de Entrada *</label>
+        <input id="mHoraEntrada" type="datetime-local" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Fecha y Hora de Salida (opcional)</label>
+        <input id="mHoraSalida" type="datetime-local" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Nota (opcional)</label>
+        <input id="mObservaciones" type="text" placeholder="Ej. No había luz"
+               class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+      </div>
+      <div id="manualError" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btnCancelManual" type="button" class="px-4 py-2 rounded-xl btn-outlined-guinda text-sm font-semibold">Cancelar</button>
+        <button id="btnSubmitManual" type="submit" class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-600 text-white text-sm font-bold">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Corregir Salida / Asistencia -->
+<div id="fixModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-brand-900/60 backdrop-blur-sm p-4 no-print">
+  <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden">
+    <div class="poza-header px-5 py-3.5 text-white flex items-center justify-between">
+      <h3 class="text-base font-bold">Corregir Asistencia</h3>
+      <button id="btnCloseFixModal" type="button" class="text-white/80 hover:text-white text-xl">&times;</button>
+    </div>
+    <form id="fixForm" class="p-6 space-y-4">
+      <p id="fixModalSubtitle" class="text-sm font-bold text-brand-700"></p>
+      <input type="hidden" id="fixAsistenciaId" />
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Entrada</label>
+        <input id="fixHoraEntrada" type="datetime-local" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Salida *</label>
+        <input id="fixHoraSalida" type="datetime-local" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+        <div class="mt-2 flex flex-wrap gap-2">
+          <button id="btnFixPlus4h" type="button" class="px-3 py-1.5 rounded-lg btn-outlined-guinda text-xs font-bold">
+            +4 horas desde entrada
+          </button>
+          <button id="btnFixNow" type="button" class="px-3 py-1.5 rounded-lg btn-outlined-gold text-xs font-bold">
+            Poner hora actual
+          </button>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Motivo (opcional)</label>
+        <input id="fixObservaciones" type="text" placeholder="Ej. Olvidó marcar salida"
+               class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+      </div>
+      <div id="fixError" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btnCancelFix" type="button" class="px-4 py-2 rounded-xl btn-outlined-guinda text-sm font-semibold">Cancelar</button>
+        <button id="btnSubmitFix" type="submit" class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-600 text-white text-sm font-bold">Guardar Cambios</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Editar Alumno -->
+<div id="editPrestadorModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-brand-900/60 backdrop-blur-sm p-4 no-print">
+  <div class="bg-white rounded-2xl w-full max-w-2xl shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] flex flex-col">
+    <div class="poza-header px-5 py-3.5 text-white flex items-center justify-between">
+      <h3 class="text-base font-bold">Editar Alumno</h3>
+      <button id="btnCloseEditModal" type="button" class="text-white/80 hover:text-white text-xl">&times;</button>
+    </div>
+    <form id="editPrestadorForm" class="p-6 space-y-3.5 overflow-y-auto">
+      <input type="hidden" id="eId" />
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Nombre(s) *</label>
+          <input id="eNombre" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Apellidos *</label>
+          <input id="eApellidos" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Tipo *</label>
+          <select id="eOcupacion" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+            <option value="Servicio Social">Servicio Social</option>
+            <option value="Prácticas">Prácticas</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Área donde trabaja *</label>
+          <input id="eArea" type="text" required list="adminAreasDatalist" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Escuela / Universidad (opcional)</label>
+        <input id="eInstitucion" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Total de horas</label>
+          <input id="eHorasMeta" type="number" min="1" max="5000" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Horas previas</label>
+          <input id="eHorasPrevias" type="number" min="0" max="5000" step="any" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <label class="inline-flex items-center gap-2 text-sm text-slate-700 mt-4">
+          <input id="eActivo" type="checkbox" class="rounded accent-brand-700" />
+          <span>Alumno Activo</span>
+        </label>
+      </div>
+
+      <!-- Foto de rostro opcional al editar -->
+      <div class="rounded-xl border border-slate-200 bg-[#FAF7F5] p-3.5 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="text-xs font-bold text-brand-800">Foto de Rostro (opcional)</p>
+            <p id="eBioStatus" class="text-[11px] text-slate-500">Sin cambios</p>
+          </div>
+          <button id="btnToggleEditCam" type="button" class="px-3 py-1.5 rounded-full btn-outlined-guinda text-xs font-bold">
+            Tomar / Cambiar Foto
+          </button>
+        </div>
+
+        <div id="editCamPanel" class="hidden space-y-2.5">
+          <div class="relative aspect-[4/3] max-w-sm mx-auto bg-slate-950 rounded-xl overflow-hidden border border-slate-300">
+            <video id="editVideo" autoplay playsinline muted class="w-full h-full object-cover video-mirrored hidden"></video>
+            <img id="editMjpeg" alt="Cámara" class="w-full h-full object-cover hidden" />
+            <canvas id="editCanvas" class="hidden"></canvas>
+          </div>
+          <div class="flex items-center justify-center gap-2">
+            <button id="btnEditCaptureSample" type="button" disabled class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-bold">
+              Tomar Foto (0/3)
+            </button>
+            <button id="btnEditResetSamples" type="button" class="px-3 py-2 rounded-xl btn-outlined-guinda text-xs font-semibold">
+              Reiniciar
+            </button>
+          </div>
+          <p id="editEnrollMsg" class="text-xs text-center text-slate-600"></p>
+        </div>
+      </div>
+
+      <div id="editError" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btnCancelEdit" type="button" class="px-4 py-2 rounded-xl btn-outlined-guinda text-sm font-semibold">Cancelar</button>
+        <button id="btnSubmitEdit" type="submit" class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-600 text-white text-sm font-bold">Guardar Cambios</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if admin_auth_enabled %}
+<!-- Modal: Cambiar Contraseña -->
+<div id="passwordModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-brand-900/60 p-4 no-print">
+  <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden">
+    <div class="poza-header px-5 py-3.5 text-white flex items-center justify-between">
+      <h3 class="text-base font-bold">Cambiar Contraseña</h3>
+      <button id="btnClosePasswordModal" type="button" class="text-white/80 hover:text-white text-xl">&times;</button>
+    </div>
+    <form id="passwordForm" class="p-6 space-y-3.5">
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Contraseña Actual</label>
+        <input id="pCurrent" type="password" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Contraseña Nueva (mínimo 6 caracteres)</label>
+        <input id="pNew" type="password" minlength="6" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+      </div>
+      <div id="passwordError" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btnCancelPassword" type="button" class="px-4 py-2 rounded-xl btn-outlined-guinda text-sm font-semibold">Cancelar</button>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-600 text-white text-sm font-bold">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.ADMIN_CONFIG = {
+    cameraMode: "{{ camera_mode }}",
+    adminAuthEnabled: {{ "true" if admin_auth_enabled else "false" }},
+    defaultHorasMetaSS: {{ default_horas_meta }},
+    defaultHorasMetaPracticas: {{ default_horas_meta_practicas }}
+  };
+</script>
+<script src="/static/js/admin.js"></script>
+{% endblock %}

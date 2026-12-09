@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}{{ app_title }}{% endblock %}</title>
+  <link rel="icon" type="image/png" href="/static/img/flor_poza_rica.png" />
+  <link rel="stylesheet" href="/static/css/tailwind.min.css" />
+  <link rel="stylesheet" href="/static/css/styles.css" />
+  {% block head %}{% endblock %}
+</head>
+<body class="poza-bg text-slate-900 min-h-screen antialiased">
+  <div class="poza-layer min-h-screen flex flex-col">
+    {% block content %}{% endblock %}
+
+    <!-- Pie de página institucional compacto -->
+    <footer class="poza-footer mt-auto text-white no-print">
+      <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-8 text-center sm:text-left">
+        <img
+          src="/static/img/logo_poza_rica.png"
+          alt="Gobierno de Poza Rica — H. Ayuntamiento 2026-2029"
+          class="h-8 w-auto object-contain select-none"
+        />
+        <p class="text-xs text-white/80">
+          <strong class="text-white">Gobierno de Poza Rica</strong> • H. Ayuntamiento 2026–2029
+        </p>
+      </div>
+    </footer>
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

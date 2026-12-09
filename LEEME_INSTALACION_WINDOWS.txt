@@ -1,0 +1,155 @@
+﻿========================================================================
+   GUÍA PASO A PASO PARA INSTALAR Y USAR EL CHECADOR DE ASISTENCIA
+        (Servicio Social y Prácticas Profesionales - Ayuntamiento)
+========================================================================
+
+¡Bienvenida! Esta guía está escrita paso a paso y sin palabras
+complicadas. Los Pasos 1, 2 y 3 SOLO se hacen UNA VEZ (el primer día).
+A partir de mañana, usted SOLO hará el Paso 4.
+
+
+------------------------------------------------------------------------
+PASO 1: COPIAR LA CARPETA A LA COMPUTADORA (Solo la primera vez)
+------------------------------------------------------------------------
+1. Conecte la memoria USB a la computadora.
+2. Abra la memoria USB y busque la carpeta llamada:
+      ChecadorServicioSocial
+3. Haga clic derecho sobre esa carpeta y elija "Copiar".
+4. En el menú de la izquierda de la ventana, haga clic en:
+      "Este equipo"  -->  y luego abra  "Disco local (C:)"
+5. En un espacio en blanco dentro de Disco local (C:), haga clic
+   derecho y elija "Pegar".
+6. Espere a que termine de copiarse (tarda unos segundos).
+   Cuando termine, ya puede trabajar siempre desde Disco local (C:).
+
+
+------------------------------------------------------------------------
+PASO 2: INSTALAR PYTHON (Solo si la computadora aún no lo tiene)
+------------------------------------------------------------------------
+El checador necesita un programa gratuito llamado Python para funcionar.
+(Si alguien de Sistemas ya le instaló Python 3.11 o 3.12, sáltese al
+Paso 3.)
+
+1. Si en la memoria USB viene un archivo llamado "python-3.12...",
+   haga doble clic sobre él.
+   (Si no viene en la USB, abra Internet y entre a:
+    https://www.python.org/downloads/windows/
+    y descargue "Windows installer (64-bit)" de Python 3.12.)
+
+2. MUY IMPORTANTE antes de dar clic en instalar:
+   En la parte de abajo de la ventanita que se abre, busque el cuadrito
+   que dice:
+      [ ] Add python.exe to PATH
+   HAGA CLIC EN ESE CUADRITO para que quede palomeado así:
+      [X] Add python.exe to PATH
+
+3. Ahora haga clic en "Install Now" (Instalar ahora).
+4. Si Windows pregunta "¿Desea permitir que esta aplicación haga
+   cambios?", haga clic en "Sí".
+5. Espere a que llene la barra verde y al final haga clic en "Close"
+   (Cerrar).
+
+
+------------------------------------------------------------------------
+PASO 3: INSTALAR EL CHECADOR (Solo la primera vez - necesita Internet)
+------------------------------------------------------------------------
+1. Abra "Disco local (C:)" y entre a la carpeta:
+      ChecadorServicioSocial
+2. Busque el archivo llamado:
+      instalar_windows.bat
+   (Puede verse solo como "instalar_windows" con un ícono de engranes.)
+3. Haga DOBLE CLIC sobre ese archivo.
+
+   * ¿Qué hacer si sale un cuadro azul que dice
+     "Windows protegió su PC"?
+     No se preocupe, es un aviso normal de Windows para archivos nuevos.
+     Solo haga clic donde dice "Más información" y después haga clic
+     en el botón "Ejecutar de todas formas".
+
+4. Se abrirá una VENTANA NEGRA con letras blancas moviéndose.
+   ¡No se asuste ni la cierre! Es normal, está preparando todo el
+   sistema (tarda entre 2 y 5 minutos según la velocidad del Internet).
+
+5. Cuando termine, verá el mensaje:
+      INSTALACION COMPLETADA EXITOSAMENTE
+      Presione una tecla para continuar...
+6. Presione la tecla Enter (o cualquier tecla) para cerrar esa ventana.
+   ¡Listo! Ya quedó instalado para siempre.
+
+
+------------------------------------------------------------------------
+PASO 4: CÓMO ABRIR EL CHECADOR TODOS LOS DÍAS
+------------------------------------------------------------------------
+Al terminar el Paso 3, aparecerá AUTOMÁTICAMENTE en su pantalla
+principal (Escritorio) un botón con el ícono de la flor guinda llamado:
+      Checador Servicio Social
+
+Cada mañana, cuando quiera empezar a tomar asistencia:
+
+1. En su pantalla principal (Escritorio), haga DOBLE CLIC sobre el
+   ícono de la flor guinda "Checador Servicio Social".
+   (Si por alguna razón no lo ve en el Escritorio, entre a
+    Disco local (C:) --> ChecadorServicioSocial y haga doble clic en
+    "iniciar_checador.bat".)
+
+3. Espere unos 3 segundos y se abrirá SOLA la página del Checador en
+   su navegador (Chrome o Edge), SIN mostrar ninguna ventana negra
+   estorbosa (el sistema corre silenciosamente en segundo plano).
+
+4. La primera vez que se abra la página, el navegador le mostrará un
+   aviso arriba pidiendo permiso para usar la cámara web.
+   Haga clic en "Permitir" (Allow).
+
+
+------------------------------------------------------------------------
+CÓMO USAR EL SISTEMA EN EL DÍA A DÍA
+------------------------------------------------------------------------
+* PANTALLA DEL CHECADOR (la que se abre sola):
+  - Cuando llegue un alumno, haga clic en el botón de cámara para
+    registrar su Entrada o su Salida.
+  - Si es un alumno nuevo, la administradora lo da de alta en el
+    Panel de Administración (así se evitan registros duplicados).
+  - Si algún día falla la cámara o no reconoce al alumno, use el botón
+    "Registrar con Nombre" debajo de la cámara e ingrese el PIN de
+    administradora (inicial: 1234) para autorizar la marca sin cámara.
+  - Nota: El sistema solo permite registrar de Lunes a Viernes y evita
+    registros duplicados si alguien pasa dos veces en menos de 5 min.
+
+* PANEL DE ADMINISTRACIÓN (para ver horas, corregir salidas y Excel):
+  - Haga clic en el botón "Panel Admin" en la parte superior derecha
+    (o escriba en el navegador: http://127.0.0.1:8000/admin ).
+  - Le pedirá Usuario y Contraseña para proteger los datos de los
+    alumnos:
+       Usuario inicial    : admin
+       Contraseña inicial : admin123
+    (Puede cambiarla cuando guste con el botón "Cambiar Clave" arriba.)
+  - Ahí puede buscar a cualquier alumno por nombre o área, descargar
+    su reporte en Excel con un clic, subir listas desde Excel, corregir
+    si alguien olvidó checar salida, eliminar registros de prueba o
+    descargar un respaldo de seguridad.
+
+* AL TERMINAR SU JORNADA (CERRAR EL SISTEMA):
+  - Solo cierre el navegador y apague la computadora normalmente; sus
+    datos quedan guardados automáticamente y cada día se crea una copia
+    de respaldo automática en la carpeta dataackups (últimos 15 días).
+  - Si alguna vez necesita detener el sistema sin apagar la PC, haga
+    doble clic en "detener_checador.bat" dentro de C:\ChecadorServicioSocial.
+
+
+------------------------------------------------------------------------
+SI ALGO NO SALE A LA PRIMERA (AYUDA RÁPIDA)
+------------------------------------------------------------------------
+* "No se ve la cámara":
+  Verifique que la cámara esté bien conectada y que ningún otro
+  programa (como Zoom, Meet o Cámara de Windows) la esté usando.
+  Si persiste, use el botón "Registrar con Nombre" mientras tanto.
+
+* "Cerré la página sin querer, ¿se borró algo?":
+  ¡No! Nada se borra. Solo vuelva a hacer doble clic en el ícono de la
+  flor guinda "Checador Servicio Social" en su Escritorio y se abrirá
+  de nuevo al instante.
+
+* "¿Cómo guardo una copia de seguridad?":
+  Una vez a la semana, en el Panel de Administración haga clic en el
+  botón para descargar respaldo (o descargue el Excel completo) y
+  guárdelo en una memoria USB.

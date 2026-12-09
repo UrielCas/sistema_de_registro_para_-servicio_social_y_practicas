@@ -1,0 +1,23 @@
+# Backend Web
+fastapi>=0.111.0,<1.0.0
+uvicorn[standard]>=0.30.0
+jinja2>=3.1.4
+python-multipart>=0.0.9
+python-dotenv>=1.0.1
+
+# Base de Datos (SQLite sin servidor externo)
+sqlalchemy>=2.0.30
+
+# Visión Artificial y Reconocimiento Facial (SIN dlib ni face_recognition)
+numpy>=1.26.0,<2.3.0
+opencv-python>=4.9.0.80
+onnxruntime>=1.17.0
+insightface>=0.7.3
+
+# Reportes Excel (.xlsx)
+pandas>=2.2.0
+openpyxl>=3.1.2
+
+# Pruebas automatizadas
+httpx>=0.27.0
+pytest>=8.0.0

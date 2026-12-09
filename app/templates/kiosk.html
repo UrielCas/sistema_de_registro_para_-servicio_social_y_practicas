@@ -1,0 +1,362 @@
+{% extends "base.html" %}
+{% block title %}Checador de Asistencia — Gobierno de Poza Rica{% endblock %}
+
+{% block content %}
+<!-- Cabecera institucional sencilla -->
+<header class="poza-header text-white shadow-md no-print">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3.5">
+      <img
+        src="/static/img/logo_poza_rica.png"
+        alt="Gobierno de Poza Rica — H. Ayuntamiento 2026-2029"
+        class="h-10 sm:h-12 w-auto object-contain select-none"
+      />
+      <div class="hidden sm:block h-8 w-px bg-white/25"></div>
+      <div class="hidden sm:block">
+        <p class="text-[11px] uppercase tracking-wider text-gold-200 font-semibold">Checador de Asistencia</p>
+        <h1 class="text-sm sm:text-base font-bold text-white leading-tight">Servicio Social y Prácticas</h1>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 relative">
+      <a href="/admin" class="text-sm font-bold px-5 py-2 rounded-full bg-gold-500 hover:bg-gold-400 text-white shadow-sm transition">
+        Administrar →
+      </a>
+      <div class="simple-dropdown">
+        <button id="btnKioskSettings" type="button" title="Ajustes" aria-label="Ajustes"
+                class="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-semibold transition">
+          Ajustes
+        </button>
+        <div id="kioskSettingsMenu" class="simple-dropdown-panel hidden text-slate-800">
+          <div class="px-3.5 py-2.5 border-b border-slate-100">
+            <p class="text-[11px] font-bold uppercase text-slate-500 mb-1">Estado del Checador</p>
+            <span id="engineStatusBadge" class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+              Verificando...
+            </span>
+          </div>
+          <div class="p-3.5 space-y-3 text-xs">
+            <label class="flex items-center gap-2.5 cursor-pointer select-none font-medium text-slate-700">
+              <input id="chkAutoScan" type="checkbox" checked class="w-4 h-4 rounded accent-brand-700" />
+              <span>Escanear automáticamente</span>
+            </label>
+          </div>
+          <div class="p-2.5 border-t border-slate-100 space-y-1.5">
+            <button id="btnFullscreen" type="button" class="simple-menu-item">
+              Pantalla completa
+            </button>
+            <button id="btnToggleCameraMode" type="button" class="simple-menu-item">
+              Cambiar tipo de cámara
+            </button>
+            <p id="cameraModePill" class="px-3 pt-1 text-[11px] text-slate-400">
+              Cámara: {{ 'Local' if camera_mode == 'opencv' else 'Navegador' }}
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+{% if only_weekdays and not es_dia_habil_hoy %}
+<div class="bg-gold-50 border-b border-gold-400/50 px-4 py-3 text-center text-sm text-gold-800 no-print">
+  Hoy es <strong>{{ dia_semana_hoy }}</strong>. Las asistencias se registran de <strong>lunes a viernes</strong>.
+</div>
+{% endif %}
+
+<!-- Contenido principal limpio y espacioso -->
+<main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+  <!-- Columna principal: Reloj + Cámara + 2 Botones Grandes + Resultado -->
+  <section class="lg:col-span-8 flex flex-col gap-4">
+    <!-- Reloj y fecha grandes y claros -->
+    <div class="poza-card rounded-2xl px-5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
+      <div>
+        <p class="text-[11px] font-bold uppercase tracking-wider text-brand-700">Hoy</p>
+        <p id="kioskDate" class="text-sm sm:text-base text-slate-800 font-bold capitalize">Cargando fecha...</p>
+      </div>
+      <div id="kioskClock" class="text-3xl font-mono font-extrabold tracking-wider text-brand-700 tabular-nums">
+        --:--:--
+      </div>
+    </div>
+
+    <!-- Ventana de Cámara y los 2 únicos botones principales -->
+    <div class="poza-card rounded-2xl p-4">
+      <div class="relative kiosk-cam-frame aspect-[4/3] bg-slate-950 rounded-2xl overflow-hidden border-2 border-brand-700/20 shadow-inner">
+        <video id="kioskVideo" autoplay playsinline muted class="w-full h-full object-cover video-mirrored hidden"></video>
+        <img id="kioskMjpeg" alt="Cámara" class="w-full h-full object-cover hidden" />
+        <canvas id="faceMeshCanvas" class="hidden"></canvas>
+        <canvas id="captureCanvas" class="hidden"></canvas>
+        <canvas id="motionCanvas" class="hidden"></canvas>
+
+        <!-- Pantalla de espera limpia (sin botón duplicado; hacer clic también inicia) -->
+        <div id="cameraPlaceholder" role="button" tabindex="0" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-b from-[#FAF7F5] to-[#F2EAE6] cursor-pointer">
+          <div class="w-20 h-20 rounded-full bg-white border-2 border-brand-200 shadow-md flex items-center justify-center mb-3.5">
+            <img
+              src="/static/img/flor_poza_rica.png"
+              alt="Gobierno de Poza Rica"
+              class="w-12 h-12 object-contain"
+            />
+          </div>
+          <p id="cameraPlaceholderText" class="text-brand-800 font-bold text-lg">
+            Cámara lista
+          </p>
+          <p class="text-sm text-slate-600 mt-1 max-w-sm">
+            Presiona <strong>Registrar Asistencia</strong> abajo para encender la cámara.
+          </p>
+        </div>
+
+        <!-- Marco guía facial -->
+        <div id="faceGuideOverlay" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
+          <svg viewBox="0 0 400 300" class="w-full h-full">
+            <defs>
+              <mask id="ovalMask">
+                <rect width="400" height="300" fill="white" />
+                <ellipse cx="200" cy="145" rx="82" ry="105" fill="black" />
+              </mask>
+            </defs>
+            <rect width="400" height="300" fill="rgba(45,10,22,0.38)" mask="url(#ovalMask)" />
+            <ellipse id="guideEllipse" cx="200" cy="145" rx="82" ry="105" fill="none" stroke="#D4B278" stroke-width="3" class="face-guide-ring" />
+          </svg>
+        </div>
+
+        <!-- Botón discreto para apagar cámara (solo visible cuando está encendida) -->
+        <button id="btnCloseCamera" type="button" class="hidden absolute top-3 right-3 z-20 px-3 py-1.5 rounded-full btn-cam-close text-white text-xs font-semibold border border-white/25 transition">
+          Apagar cámara
+        </button>
+
+        <!-- Indicador sobrio de verificación -->
+        <div id="scanningBadge" class="hidden absolute top-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-brand-800/90 text-white text-xs font-semibold flex items-center gap-2 border border-gold-400/60 shadow-lg">
+          <span class="formal-spinner"></span>
+          <span>Verificando rostro...</span>
+        </div>
+
+        <!-- Mensaje guía único abajo sobre la cámara -->
+        <div class="absolute bottom-3 left-3 right-3 flex items-center justify-center pointer-events-none">
+          <span id="scanStatusPill" class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-brand-900/85 text-white border border-gold-400/40 backdrop-blur">
+            Presiona Registrar Asistencia
+          </span>
+        </div>
+      </div>
+
+      <!-- Tarjeta de Resultado justo entre la cámara y los botones (siempre visible sin hacer scroll) -->
+      <div id="resultCard" class="hidden mt-4 rounded-2xl p-4 border-2 shadow-md transition-all">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <div id="resultIcon" class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0"></div>
+            <div>
+              <p id="resultTitle" class="text-base sm:text-lg font-bold leading-snug"></p>
+              <p id="resultSubtitle" class="text-xs sm:text-sm opacity-90 mt-0.5"></p>
+              <p id="resultMetaBadge" class="hidden mt-2 inline-block px-2.5 py-1 rounded-full bg-white/25 text-xs font-bold"></p>
+              <div id="resultProgressWrap" class="hidden mt-3 max-w-md">
+                <div class="flex justify-between text-xs font-semibold mb-1">
+                  <span id="resultHoursText"></span>
+                  <span id="resultPctText"></span>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-black/20 overflow-hidden">
+                  <div id="resultProgressBar" class="h-full bg-white rounded-full transition-all" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <span id="resultMethodBadge" class="hidden"></span>
+        </div>
+      </div>
+
+      <!-- Solo 2 botones grandes y claros -->
+      <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button id="btnScanNow" type="button" class="big-action-btn bg-brand-700 hover:bg-brand-600 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-md">
+          <span>Registrar Asistencia</span>
+        </button>
+        <button id="btnOpenNameModal" type="button" class="big-action-btn btn-outlined-gold">
+          <span>Registrar con Nombre</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Columna lateral limpia: solo últimos registros de hoy -->
+  <aside class="lg:col-span-4 flex flex-col gap-4">
+    <div class="poza-card rounded-2xl p-5">
+      <div class="flex items-center justify-between mb-3 pb-2.5 border-b border-slate-100">
+        <h2 class="text-sm font-bold text-brand-800">Últimos registros de hoy</h2>
+        <button id="btnRefreshRecent" type="button" class="text-xs font-semibold text-brand-700 hover:underline">Actualizar</button>
+      </div>
+      <div id="recentList" class="space-y-2.5 text-sm">
+        <p class="text-slate-400 text-xs">Cargando registros de hoy...</p>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<!-- Datalist compartido de Áreas del Ayuntamiento -->
+<datalist id="kioskAreasDatalist"></datalist>
+
+<!-- ====================================================================== -->
+<!-- MODAL 1: Registrar Alumno Nuevo -->
+<!-- ====================================================================== -->
+<div id="quickRegisterModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-brand-900/60 backdrop-blur-sm p-4">
+  <div class="bg-white border border-slate-200 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+    <div class="poza-header px-6 py-4 text-white flex items-start justify-between gap-3">
+      <div>
+        <span id="qrFaceBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/25 text-emerald-100 border border-emerald-300/40 mb-1">
+          ✓ Rostro capturado
+        </span>
+        <h2 class="text-lg font-bold text-white">Registrar Alumno Nuevo</h2>
+        <p id="qrSubtitle" class="text-xs text-white/80 mt-0.5">
+          Llena estos 4 datos para guardarlo y marcar su entrada.
+        </p>
+      </div>
+      <button id="btnCloseQuickRegister" type="button" class="text-white/80 hover:text-white text-2xl leading-none">&times;</button>
+    </div>
+
+    <form id="quickRegisterForm" class="p-6 space-y-4 overflow-y-auto">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div>
+          <label for="qrNombre" class="block text-xs font-bold uppercase text-slate-600 mb-1">Nombre(s) *</label>
+          <input id="qrNombre" type="text" required autocomplete="off" placeholder="Ej. Ana Sofía"
+                 class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-700" />
+        </div>
+        <div>
+          <label for="qrApellidos" class="block text-xs font-bold uppercase text-slate-600 mb-1">Apellidos *</label>
+          <input id="qrApellidos" type="text" required autocomplete="off" placeholder="Ej. Ramírez López"
+                 class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-700" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">Tipo *</label>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="cursor-pointer">
+            <input type="radio" name="qrOcupacion" value="Servicio Social" checked class="sr-only peer" />
+            <div class="p-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-center peer-checked:border-brand-700 peer-checked:bg-brand-50 transition">
+              <p class="font-bold text-sm text-brand-800">Servicio Social</p>
+              <p class="text-[11px] text-slate-500">{{ default_horas_meta }} horas</p>
+            </div>
+          </label>
+          <label class="cursor-pointer">
+            <input type="radio" name="qrOcupacion" value="Prácticas" class="sr-only peer" />
+            <div class="p-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-center peer-checked:border-gold-500 peer-checked:bg-gold-50 transition">
+              <p class="font-bold text-sm text-slate-900">Prácticas</p>
+              <p class="text-[11px] text-slate-500">{{ default_horas_meta_practicas }} horas</p>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <label for="qrArea" class="block text-xs font-bold uppercase text-slate-600 mb-1">Área donde trabaja *</label>
+        <input id="qrArea" type="text" required list="kioskAreasDatalist" autocomplete="off" placeholder="Ej. Tesorería, Obras Públicas..."
+               class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-700" />
+      </div>
+
+      <details open class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs">
+        <summary class="cursor-pointer font-semibold text-slate-700 select-none">
+          Más datos (opcional)
+        </summary>
+        <div class="mt-3 space-y-3">
+          <div>
+            <label for="qrInstitucion" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Escuela / Universidad</label>
+            <input id="qrInstitucion" type="text" placeholder="Ej. Universidad Veracruzana"
+                   class="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-brand-700" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="qrHorasMeta" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Total de horas</label>
+              <input id="qrHorasMeta" type="number" min="1" max="5000" value="{{ default_horas_meta }}"
+                     class="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-brand-700" />
+            </div>
+            <div>
+              <label for="qrHorasPrevias" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Horas ya cumplidas</label>
+              <input id="qrHorasPrevias" type="number" min="0" max="5000" step="any" value="0"
+                     class="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-brand-700" />
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <div id="qrErrorBox" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></div>
+
+      <div class="flex justify-end gap-2.5 pt-2">
+        <button id="btnCancelQuickRegister" type="button" class="px-4 py-2.5 rounded-xl btn-outlined-guinda text-sm font-semibold">
+          Cancelar
+        </button>
+        <button id="btnSubmitQuickRegister" type="submit" class="px-5 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-600 text-sm font-bold text-white shadow-sm flex items-center gap-2">
+          <span>Guardar y Marcar Entrada</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 2: Registrar con Nombre -->
+<!-- ====================================================================== -->
+<div id="nameModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-brand-900/60 backdrop-blur-sm p-4">
+  <div class="bg-white border border-slate-200 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+    <div class="poza-header px-6 py-4 text-white flex items-start justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-bold text-white">Registrar con Nombre</h2>
+        <p class="text-xs text-white/80 mt-0.5">
+          Escribe el nombre del alumno y presiona el botón para marcar entrada o salida.
+        </p>
+      </div>
+      <button id="btnCloseNameModal" type="button" class="text-white/80 hover:text-white text-2xl leading-none">&times;</button>
+    </div>
+
+    <div class="p-5 flex-1 flex flex-col overflow-hidden">
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 mb-3">
+        <input id="nameSearchInput" type="text" autocomplete="off" placeholder="Escribe el nombre o apellidos..."
+               class="sm:col-span-7 px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-brand-700" />
+        <select id="nameAreaFilter" class="sm:col-span-5 px-3 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-brand-700">
+          <option value="">Todas las áreas</option>
+        </select>
+      </div>
+
+      {% if kiosk_require_admin_pin %}
+      <div class="mb-3 p-3 rounded-xl pin-auth-box border border-gold-300 flex flex-wrap items-center justify-between gap-2">
+        <label for="nameAdminPin" class="text-xs font-bold text-brand-800">
+          Clave de administradora (4 dígitos):
+        </label>
+        <input id="nameAdminPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••"
+               class="pin-auth-input px-3 py-1.5 rounded-lg bg-white border border-gold-400 text-center font-mono text-sm focus:outline-none focus:ring-2 focus:ring-brand-700" />
+      </div>
+      {% endif %}
+
+      <div id="nameErrorBox" class="hidden mb-3 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></div>
+
+      <div id="nameResultsList" class="flex-1 overflow-y-auto space-y-2 pr-1 min-h-[180px] max-h-[340px]">
+        <p class="text-xs text-slate-400 text-center py-6">Cargando lista...</p>
+      </div>
+
+      <div class="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        {% if kiosk_allow_quick_register %}
+        <button id="btnNewPersonNoCamera" type="button" class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-600 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+          + Registrar alumno nuevo
+        </button>
+        {% else %}
+        <span class="text-xs text-slate-500">Para registrar a alguien nuevo, entra a <strong>Administrar</strong>.</span>
+        {% endif %}
+        <button id="btnCancelNameModal" type="button" class="px-4 py-2 rounded-xl btn-outlined-guinda text-xs sm:text-sm font-semibold">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.KIOSK_CONFIG = {
+    cameraMode: "{{ camera_mode }}",
+    livenessEnabled: {{ "true" if liveness_enabled else "false" }},
+    cooldownMinutes: {{ cooldown_minutes }},
+    onlyWeekdays: {{ "true" if only_weekdays else "false" }},
+    esDiaHabilHoy: {{ "true" if es_dia_habil_hoy else "false" }},
+    defaultHorasMetaSS: {{ default_horas_meta }},
+    defaultHorasMetaPracticas: {{ default_horas_meta_practicas }},
+    kioskRequireAdminPin: {{ "true" if kiosk_require_admin_pin else "false" }},
+    kioskAllowQuickRegister: {{ "true" if kiosk_allow_quick_register else "false" }}
+  };
+</script>
+<script src="/static/js/kiosk.js"></script>
+{% endblock %}

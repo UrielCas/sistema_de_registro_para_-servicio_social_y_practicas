@@ -1,0 +1,21 @@
+# Entorno virtual y caché de Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Configuración local con secretos y base de datos local
+.env
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Modelos descargados automáticamente por init_db.py --preload-model (>100 MB)
+models_cache/
+
+# Instaladores y archivos de sistema
+*.exe
+.DS_Store
+Thumbs.db
